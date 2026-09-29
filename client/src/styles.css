@@ -1,0 +1,18 @@
+body { font-family: system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #222; }
+main { max-width: 900px; margin: 0 auto; padding: 16px; }
+.toolbar { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.toolbar input, .admin input { padding: 6px; }
+.message { padding: 8px 12px; border-radius: 6px; }
+.message.ok { background: #dff5e1; }
+.message.error { background: #fde0e0; }
+.map { position: relative; background: #fff; border: 1px solid #ddd; border-radius: 8px; margin: 12px 0; box-sizing: content-box; padding: 4px; }
+.seat { position: absolute; width: 64px; height: 64px; margin: 4px; border-radius: 8px; border: 2px solid; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 13px; }
+.seat small { font-size: 11px; max-width: 58px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.free, .dot.free { background: #e6f4ea; border-color: #34a853; }
+.taken, .dot.taken { background: #eee; border-color: #999; color: #666; cursor: not-allowed; }
+.mine, .dot.mine { background: #e0ecff; border-color: #1a73e8; }
+.dot { display: inline-block; width: 12px; height: 12px; border: 2px solid; border-radius: 3px; margin: 0 4px 0 12px; vertical-align: middle; }
+.link { background: none; border: none; color: #1a73e8; cursor: pointer; padding: 0; margin-top: 16px; }
+.admin { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 12px; margin-top: 8px; }
+.admin form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.admin input[type=number] { width: 56px; }
