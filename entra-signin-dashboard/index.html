@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entra ID 最終利用管理</title>
+<meta name="claude:search" content="Entra ID のサインインログを毎日取得し、ユーザーごとの最終利用日と未利用日数を管理するダッシュボードのデモです。ボタンで日次バッチの実行や翌日への進行をシミュレートでき、日ごとのログ取得状況カレンダー、ユーザー一覧、90日以上未利用のユーザー抽出とCSV出力を確認できます。白と黒にミントの帯を使った管理画面風のデザインです。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+JP:wght@400;700&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#000);--ink:light-dark(#0a0a0a,#f2f2f2);--muted:light-dark(#595959,#a6a6a6);
+--line:light-dark(#e4e4e4,#2a2a2a);--soft:light-dark(#f5f5f5,#111);
+--field:light-dark(#b8f5d0,#000);--fink:light-dark(#0a0a0a,#b8f5d0);--fline:light-dark(#0a0a0a22,#b8f5d033);
+--ok:light-dark(#7fe3aa,#2f9e66);--bad:light-dark(#d92d20,#ff6b5e);--lost:light-dark(#3a3a3a,#5a5a5a);
+--btn:light-dark(#0a0a0a,#b8f5d0);--btnink:light-dark(#fff,#000)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num{font-family:"Space Grotesk","Noto Sans JP",sans-serif}
+h1{font-size:15px;font-weight:700;margin:0 0 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1 small{font:400 13px/1 Inter,"Noto Sans JP",sans-serif;border:1px solid currentColor;border-radius:99px;padding:4px 10px}
+h2{font-size:clamp(26px,3.4vw,36px);line-height:1.15;margin:0 0 6px}
+h3{font-size:22px;margin:0}
+p{margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:auto}
+.muted{color:var(--muted)}
+.note{font-size:13px;color:var(--muted)}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 18px;border-radius:8px;border:1.5px solid currentColor;background:transparent;cursor:pointer;font-weight:600}
+button.pri{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+button:disabled{opacity:.45;cursor:wait}
+:focus-visible{outline:3px solid var(--bad);outline-offset:2px}
+input[type=search],select{min-height:44px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px}
+/* header field */
+#top{background:var(--field);color:var(--fink)}
+#top .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+.big{font-size:clamp(64px,11vw,128px);line-height:.95;font-weight:700;letter-spacing:-.03em}
+.big span{font-size:.32em;letter-spacing:0;margin-left:6px}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1.5px solid var(--fink);margin-top:26px}
+.figs div{padding:12px 12px 0 0}
+.figs b{display:block;font:700 28px/1.1 "Space Grotesk",sans-serif}
+.figs span{font-size:13px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ctl label{display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px;cursor:pointer}
+.ctl input[type=checkbox]{width:20px;height:20px;accent-color:var(--bad)}
+#top button{border-color:var(--fink)}
+#top button.pri{background:var(--fink);color:var(--field)}
+.date{font:700 22px/1.2 "Space Grotesk",sans-serif;margin-bottom:12px}
+#log{margin-top:14px;background:light-dark(#0a0a0a,#0c1f15);color:light-dark(#d9fbe6,#b8f5d0);border-radius:10px;padding:12px 14px;height:196px;overflow:auto;font:13px/1.7 ui-monospace,Menlo,Consolas,monospace}
+#log div{white-space:pre-wrap}
+#log .e{color:#ff8a80}
+/* sections */
+section{border-top:1px solid var(--line)}
+.head{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:end;margin-bottom:22px}
+.key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+.cal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:22px 28px}
+.mon h4{margin:0 0 8px;font:600 15px/1.2 "Noto Sans JP",sans-serif}
+.days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.days span{font-size:12px;text-align:center;color:var(--muted)}
+.d{min-height:34px;padding:0;border-radius:6px;border:0;font:500 13px/1 Inter,sans-serif;background:var(--soft);color:var(--muted)}
+.d.ok{background:var(--ok);color:#06210f}
+.d.fail{background:var(--bad);color:#fff}
+.d.pending{background:transparent;border:1.5px dashed var(--ink);color:var(--ink)}
+.d.lost{background:repeating-linear-gradient(135deg,var(--lost) 0 4px,transparent 4px 8px);color:var(--ink);border:1.5px solid var(--lost)}
+.d.today{background:transparent;border:1.5px solid var(--line);color:var(--muted);cursor:default}
+.d.sel{outline:3px solid var(--ink);outline-offset:1px}
+.d.blank{visibility:hidden}
+.cal-wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:32px;align-items:start}
+#detail{border:1.5px solid var(--ink);border-radius:12px;padding:20px;position:sticky;top:16px}
+#detail dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:14px 0;font-size:15px}
+#detail dt{color:var(--muted)}#detail dd{margin:0;font-weight:600}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px}
+.p-ok{background:var(--ok);color:#06210f}.p-fail{background:var(--bad);color:#fff}.p-lost{background:var(--lost);color:#fff}.p-pending{border:1.5px dashed var(--ink)}
+.bars{margin-top:24px;display:flex;height:14px;border-radius:99px;overflow:hidden;background:var(--soft)}
+.bars div{height:100%}
+/* tables */
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border-color:var(--line);font-weight:500}
+.chips button[aria-pressed=true]{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--muted);font-weight:600;padding:10px 12px;border-bottom:1.5px solid var(--ink);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.u b{display:block;font-weight:600}.u span{font-size:13px;color:var(--muted)}
+.meter{display:flex;align-items:center;gap:10px}
+.meter i{display:block;height:8px;border-radius:99px;background:var(--ink);flex:none}
+.meter i.hot{background:var(--bad)}
+.flag{font-size:12px;font-weight:600;border:1px solid var(--bad);color:var(--bad);border-radius:4px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+.tbl{max-height:560px;overflow:auto;border-radius:4px}
+#ina{background:var(--field);color:var(--fink)}
+#ina th{color:var(--fink);border-color:var(--fink)}#ina td{border-color:var(--fline)}
+#ina .muted,#ina .note,#ina .u span{color:inherit;opacity:.75}
+#ina button{border-color:var(--fink)}#ina button.pri{background:var(--fink);color:var(--field)}
+#ina select{background:transparent;border-color:var(--fink)}
+.ina-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(24px,4vw,48px);align-items:start}
+textarea{width:100%;height:240px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;border:1.5px solid var(--fink);border-radius:10px;background:light-dark(#ffffffaa,#0c1f15);color:inherit;padding:12px;resize:vertical}
+#msg{min-height:24px;font-size:14px;font-weight:600;margin-top:10px}
+.empty{padding:28px 0;font-size:17px}
+footer{font-size:13px;color:var(--muted);border-top:1px solid var(--line)}
+footer ul{margin:8px 0 0;padding-left:1.2em}
+@media(max-width:900px){#top .grid,.cal-wrap,.ina-grid{grid-template-columns:minmax(0,1fr)}#detail{position:static}}
+@media(max-width:600px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}
+table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--muted)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header id="top" class="band">
+ <div class="wrap grid">
+  <div>
+   <h1>Entra ID 最終利用管理 <small>デモ ・ Azure 未接続</small></h1>
+   <div class="big num" id="bigN">–<span>名</span></div>
+   <h2 id="finding">90日以上サインインしていないユーザー</h2>
+   <p id="sub">日次で保存したサインインログから算出しています。</p>
+   <div class="figs" id="figs"></div>
+  </div>
+  <div>
+   <div class="date">基準日 <span id="today">–</span></div>
+   <div class="ctl">
+    <button class="pri" id="run">日次バッチを実行</button>
+    <button id="next">翌日へ進める</button>
+   </div>
+   <div class="ctl">
+    <label><input type="checkbox" id="fail"> 次回の取得で障害を発生させる</label>
+    <button id="reset" style="margin-left:auto">初期状態に戻す</button>
+   </div>
+   <div id="log" aria-live="polite"></div>
+  </div>
+ </div>
+</header>
+
+<section class="band" id="cal">
+ <div class="wrap">
+  <div class="head">
+   <div>
+    <h3>ログの取得状況</h3>
+    <p class="muted">日付をクリックすると詳細を表示します。Entra ID の保持期間は30日のため、それより古い欠損日は取り戻せません。</p>
+   </div>
+   <div class="key">
+    <span><i style="background:var(--ok)"></i>取得済み</span>
+    <span><i style="background:var(--bad)"></i>失敗（再取得可）</span>
+    <span><i style="background:repeating-linear-gradient(135deg,var(--lost) 0 3px,transparent 3px 6px);border:1px solid var(--lost)"></i>取得不可（期限切れ）</span>
+    <span><i style="border:1.5px dashed var(--ink)"></i>未取得</span>
+   </div>
+  </div>
+  <div class="cal-wrap">
+   <div>
+    <div class="cal-grid" id="months"></div>
+    <div class="bars" id="ratio" aria-hidden="true"></div>
+    <p class="note" id="ratioTxt" style="margin-top:8px"></p>
+   </div>
+   <aside id="detail"></aside>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="users">
+ <div class="wrap">
+  <div class="head">
+   <div>
+    <h3>ユーザーの利用履歴</h3>
+    <p class="muted">Entra ID ユーザーごとの最終サインイン日と、そこから基準日までの未利用日数です。</p>
+   </div>
+   <div class="tools">
+    <input type="search" id="q" placeholder="名前・UPN・部署で検索" aria-label="ユーザー検索">
+    <div class="chips" id="chips"></div>
+   </div>
+  </div>
+  <div class="tbl">
+   <table class="stack" id="utbl">
+    <thead><tr><th>ユーザー</th><th>部署</th><th>最終利用日</th><th>未利用日数</th></tr></thead>
+    <tbody></tbody>
+   </table>
+  </div>
+  <p class="note" id="ucount" style="margin-top:10px"></p>
+ </div>
+</section>
+
+<section class="band" id="ina">
+ <div class="wrap">
+  <div class="head">
+   <div>
+    <h3>3か月以上利用していないユーザー</h3>
+    <p class="muted">アカウント棚卸し・ライセンス回収の候補です。「要確認」は取得できなかった日があり、実際の最終利用日がより新しい可能性があるユーザーです。</p>
+   </div>
+   <label class="tools">しきい値
+    <select id="th"><option value="60">60日以上</option><option value="90" selected>90日以上（3か月）</option><option value="120">120日以上</option></select>
+   </label>
+  </div>
+  <div class="ina-grid">
+   <div class="tbl">
+    <table class="stack" id="itbl">
+     <thead><tr><th>ユーザー</th><th>部署</th><th>最終利用日</th><th>未利用日数</th></tr></thead>
+     <tbody></tbody>
+    </table>
+   </div>
+   <div>
+    <h3 style="font-size:18px;margin-bottom:8px">ファイルに出力</h3>
+    <p class="note" style="margin-bottom:12px">Excel で文字化けしない UTF-8（BOM付き）の CSV を出力します。</p>
+    <div class="ctl">
+     <button class="pri" id="dl">CSV をダウンロード</button>
+     <button id="copy">CSV をコピー</button>
+    </div>
+    <div id="msg" aria-live="polite"></div>
+    <textarea id="csv" readonly aria-label="CSV プレビュー"></textarea>
+   </div>
+  </div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p>表示しているユーザー・ログはすべて架空のサンプルです。本番では次の構成を想定しています。</p>
+  <ul>
+   <li>日次バッチ（Azure Functions のタイマー等）が Microsoft Graph の <code>auditLogs/signIns</code> から前日分を取得し、ストレージ／DB に保存</li>
+   <li>失敗した日は保持期間（30日）内に自動再試行。期限を過ぎた日は「取得不可」として記録</li>
+   <li>ユーザー一覧は Graph の <code>users</code> から取得し、保存済みログと突き合わせて最終利用日を算出</li>
+  </ul>
+ </div>
+</footer>
+
+<script>
+{
+const DAY=864e5, SPAN=120, KEEP=30;
+const now=new Date();
+const T0=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/DAY;
+const START=T0-SPAN;
+const WK=['日','月','火','水','木','金','土'];
+const dt=n=>new Date(n*DAY);
+const fmt=n=>{const d=dt(n);return `${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,'0')}/${String(d.getUTCDate()).padStart(2,'0')}`};
+const fmtW=n=>`${fmt(n)}（${WK[dt(n).getUTCDay()]}）`;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=n=>n.toLocaleString('ja-JP');
+const h=(a,b)=>{let x=Math.imul(a,374761393)+Math.imul(b,668265263)|0;x=Math.imul(x^(x>>>13),1274126177);x^=x>>>16;return (x>>>0)/4294967296};
+const $=id=>document.getElementById(id);
+
+// 架空ユーザー: r=平日のサインイン確率, stop=基準日の何日前から利用停止, never=期間内記録なし
+const U=[
+['佐藤 陽菜','h.sato','営業部',{r:.9}],['鈴木 大翔','h.suzuki','営業部',{r:.85}],['高橋 結衣','y.takahashi','人事部',{r:.8}],
+['田中 蓮','r.tanaka','情報システム部',{r:.95}],['伊藤 美咲','m.ito','経理部',{r:.9}],['渡辺 悠真','y.watanabe','開発部',{r:.92}],
+['山本 さくら','s.yamamoto','開発部',{r:.88}],['中村 湊','m.nakamura','営業部',{r:.3}],['小林 葵','a.kobayashi','総務部',{r:.75}],
+['加藤 陸','r.kato','開発部',{r:.2}],['吉田 凛','r.yoshida','マーケティング部',{r:.8}],['山田 颯太','s.yamada','営業部',{r:.05}],
+['佐々木 杏','a.sasaki','経理部',{r:.9},],['山口 樹','i.yamaguchi','情報システム部',{r:.6}],['松本 芽依','m.matsumoto','人事部',{r:.15,stop:40}],
+['井上 新','a.inoue','開発部',{r:.7,stop:62}],['木村 莉子','r.kimura','営業部',{r:.5,stop:86}],['林 朝陽','a.hayashi','マーケティング部',{r:.6,stop:88}],
+['斎藤 紬','t.saito','総務部',{r:.5,stop:97}],['清水 蒼','a.shimizu','営業部',{r:.4,stop:103}],['山崎 心春','k.yamazaki','開発部',{r:.7,stop:111}],
+['森 律','r.mori','経理部',{r:.3,stop:118}],['池田 楓','k.ikeda','営業部',{never:1}],['橋本 陽翔','h.hashimoto','開発部',{never:1}],
+['阿部 美月','m.abe','人事部',{r:.85}],['石川 奏','k.ishikawa','情報システム部',{r:.9}],['前田 一華','i.maeda','マーケティング部',{r:.04}],
+['藤田 大和','y.fujita','営業部',{r:.8}],['後藤 澪','m.goto','総務部',{r:.6,stop:93}],['岡田 翼','t.okada','開発部',{r:.9}],
+['長谷川 柚','y.hasegawa','営業部',{r:.25}],['村上 晴','h.murakami','経理部',{r:.55,stop:70}],['近藤 詩','u.kondo','開発部',{never:1}],
+['石井 海斗','k.ishii','営業部',{r:.8}],['坂本 ひなた','h.sakamoto','人事部',{r:.4,stop:125}],['遠藤 隼','h.endo','情報システム部',{r:.9}]
+].map(([name,id,dept,p])=>({name,upn:id+'@contoso.co.jp',dept,p}));
+
+const signins=n=>{
+ const wd=dt(n).getUTCDay(),we=wd===0||wd===6;
+ const us=[];let ev=0;
+ U.forEach((u,i)=>{
+  if(u.p.never)return;
+  if(u.p.stop&&n>T0-u.p.stop)return;
+  if(h(n,i+1)<u.p.r*(we?.12:1)){us.push(i);ev+=1+Math.floor(h(n+7,i+3)*9)}
+ });
+ return {us,ev};
+};
+
+let S;
+const init=()=>{
+ S={today:T0,logs:{},sel:T0-1,filter:'all',q:S?.q||'',th:90,busy:false,lines:[]};
+ const fails=[108,97,12,5].map(x=>T0-x);
+ for(let n=START;n<T0-1;n++){
+  if(fails.includes(n))S.logs[n]={st:'fail',err:'HTTP 429 (Too Many Requests)'};
+  else S.logs[n]={st:'ok',...signins(n),at:fmt(n+1)+' 01:0'+Math.floor(h(n,0)*9)};
+ }
+ S.logs[T0-1]={st:'pending'};
+ log(`デモデータを読み込みました（監視開始 ${fmt(START)}）`);
+ log(`${fmt(T0-1)} 分のログは未取得です。「日次バッチを実行」を押してください`);
+};
+
+const status=n=>{
+ if(n>=S.today)return 'today';
+ const r=S.logs[n];
+ if(!r)return 'none';
+ if(r.st!=='ok'&&S.today-n>KEEP)return 'lost';
+ return r.st;
+};
+const LBL={ok:'取得済み',fail:'失敗（再取得可）',lost:'取得不可（保持期限切れ）',pending:'未取得',today:'当日（集計前）'};
+
+const users=()=>{
+ const last=new Array(U.length).fill(null);
+ for(let n=START;n<S.today;n++){const r=S.logs[n];if(r&&r.st==='ok')for(const i of r.us)last[i]=n}
+ const gaps=[];for(let n=START;n<S.today;n++)if(status(n)!=='ok')gaps.push(n);
+ return U.map((u,i)=>{
+  const l=last[i],days=l===null?S.today-START:S.today-l;
+  return {...u,last:l,days,never:l===null,doubt:gaps.some(g=>l===null||g>l)};
+ });
+};
+
+function log(t,e){
+ const d=new Date(),ts=`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
+ S.lines.push({t:`[${ts}] ${t}`,e});
+ if(S.lines.length>200)S.lines.shift();
+ const el=$('log');el.innerHTML=S.lines.map(l=>`<div${l.e?' class="e"':''}>${esc(l.t)}</div>`).join('');el.scrollTop=el.scrollHeight;
+}
+
+const daysTxt=u=>u.never?`${u.days}日以上`:`${u.days}日`;
+const lastTxt=u=>u.never?'記録なし（監視開始以前）':fmtW(u.last);
+
+function render(){
+ const all=users(),th=S.th,ina=all.filter(u=>u.days>=th).sort((a,b)=>b.days-a.days);
+ let ok=0,fail=0,lost=0,pend=0;
+ for(let n=START;n<S.today;n++){const s=status(n);if(s==='ok')ok++;else if(s==='fail')fail++;else if(s==='lost')lost++;else pend++}
+ const total=S.today-START;
+ $('today').textContent=fmtW(S.today);
+ $('bigN').firstChild.textContent=ina.length;
+ $('finding').textContent=`${th}日以上サインインしていないユーザー`;
+ $('sub').textContent=`全 ${U.length} 名中。日次で保存した ${ok} 日分のサインインログから算出しています。`;
+ $('figs').innerHTML=[
+  [`${ok}/${total}`,'ログ取得済みの日数'],[fail+pend,'再取得待ち（30日以内）'],[lost,'取得不可（期限切れ）'],[U.length,'監視対象ユーザー']
+ ].map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+
+ // calendar
+ const months=[];let d=dt(START);d=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1));
+ while(d.getTime()/DAY<=S.today){months.push(new Date(d));d.setUTCMonth(d.getUTCMonth()+1)}
+ $('months').innerHTML=months.reverse().map(m=>{
+  const y=m.getUTCFullYear(),mo=m.getUTCMonth(),first=m.getTime()/DAY,len=new Date(Date.UTC(y,mo+1,0)).getUTCDate();
+  let cells=WK.map(w=>`<span>${w}</span>`).join('')+'<button class="d blank" tabindex="-1" aria-hidden="true"></button>'.repeat(m.getUTCDay());
+  for(let k=0;k<len;k++){
+   const n=first+k;
+   if(n<START||n>S.today){cells+=`<button class="d" disabled aria-hidden="true" tabindex="-1">${k+1}</button>`;continue}
+   const s=status(n);
+   cells+=`<button class="d ${s}${n===S.sel?' sel':''}" data-n="${n}" aria-label="${fmt(n)} ${LBL[s]}" ${s==='today'?'disabled':''}>${k+1}</button>`;
+  }
+  return `<div class="mon"><h4>${y}年${mo+1}月</h4><div class="days">${cells}</div></div>`;
+ }).join('');
+ $('ratio').innerHTML=[[ok,'var(--ok)'],[fail+pend,'var(--bad)'],[lost,'var(--lost)']].map(([v,c])=>`<div style="width:${v/total*100}%;background:${c}"></div>`).join('');
+ $('ratioTxt').textContent=`取得率 ${(ok/total*100).toFixed(1)}%（${fmt(START)} 〜 ${fmt(S.today-1)}、${total}日間）`;
+ renderDetail();
+
+ // users table
+ const q=S.q.trim().toLowerCase();
+ const rows=all.filter(u=>{
+  if(S.filter==='a'&&u.days>30)return false;
+  if(S.filter==='b'&&(u.days<=30||u.days>=90))return false;
+  if(S.filter==='c'&&u.days<90)return false;
+  return !q||(u.name+u.upn+u.dept).toLowerCase().includes(q);
+ }).sort((a,b)=>b.days-a.days);
+ const cnt={all:all.length,a:all.filter(u=>u.days<=30).length,b:all.filter(u=>u.days>30&&u.days<90).length,c:all.filter(u=>u.days>=90).length};
+ $('chips').innerHTML=[['all','すべて'],['a','30日以内'],['b','31〜89日'],['c','90日以上']].map(([k,l])=>`<button data-f="${k}" aria-pressed="${S.filter===k}">${l}（${cnt[k]}）</button>`).join('');
+ const row=u=>`<tr><td class="u"><b>${esc(u.name)}${u.doubt&&u.days>=60?'<span class="flag">要確認</span>':''}</b><span>${esc(u.upn)}</span></td><td>${esc(u.dept)}</td><td>${lastTxt(u)}</td>
+  <td class="n"><div class="meter"><i class="${u.days>=th?'hot':''}" style="width:${Math.min(u.days/SPAN,1)*90}px"></i>${daysTxt(u)}</div></td></tr>`;
+ $('utbl').tBodies[0].innerHTML=rows.map(row).join('')||'<tr><td colspan="4" class="empty">該当するユーザーはいません</td></tr>';
+ $('ucount').textContent=`${rows.length} 名を表示（未利用日数の長い順）`;
+
+ // inactive
+ $('itbl').tBodies[0].innerHTML=ina.map(u=>`<tr><td class="u"><b>${esc(u.name)}${u.doubt?'<span class="flag">要確認</span>':''}</b><span>${esc(u.upn)}</span></td><td>${esc(u.dept)}</td><td>${lastTxt(u)}</td><td class="n">${daysTxt(u)}</td></tr>`).join('')
+  ||`<tr><td colspan="4" class="empty">${th}日以上未利用のユーザーはいません</td></tr>`;
+ $('csv').value=csv(ina);
+ for(const b of ['run','next','reset'])$(b).disabled=S.busy;
+}
+
+function renderDetail(){
+ const n=S.sel,el=$('detail');
+ if(n==null||n<START||n>=S.today){el.innerHTML='<h3 style="font-size:18px">日付を選択</h3><p class="muted" style="margin-top:8px">カレンダーの日付をクリックすると、その日の取得結果が表示されます。</p>';return}
+ const s=status(n),r=S.logs[n]||{};
+ const age=S.today-n,left=KEEP-age;
+ let body='';
+ if(s==='ok')body=`<dt>サインイン件数</dt><dd>${num(r.ev)} 件</dd><dt>利用ユーザー</dt><dd>${r.us.length} 名</dd><dt>取得日時</dt><dd>${r.at}</dd>`;
+ else if(s==='fail')body=`<dt>エラー</dt><dd>${esc(r.err)}</dd><dt>再取得期限</dt><dd>あと ${left} 日（${fmt(n+KEEP)}まで）</dd>`;
+ else if(s==='pending')body=`<dt>状態</dt><dd>バッチ未実行</dd><dt>再取得期限</dt><dd>あと ${left} 日</dd>`;
+ else if(s==='lost')body=`<dt>状態</dt><dd>Entra ID 側の保持期間（30日）を過ぎたため、この日のログは取得できません</dd>`;
+ el.innerHTML=`<p class="note">${age}日前</p><h3 style="font-size:20px">${fmtW(n)}</h3>
+  <p style="margin-top:8px"><span class="pill p-${s}">${LBL[s]}</span></p><dl>${body}</dl>
+  ${s==='fail'||s==='pending'?`<button class="pri" id="retry" style="width:100%">この日を再取得</button>`:''}`;
+}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function fetchDays(list){
+ S.busy=true;render();
+ const failOn=$('fail').checked;
+ for(const n of list){
+  log(`${fmt(n)} のサインインログを取得中…`);
+  await sleep(420);
+  if(failOn&&n===list[list.length-1]){
+   S.logs[n]={st:'fail',err:'HTTP 504 (Gateway Timeout)'};
+   log(`  失敗: HTTP 504 Gateway Timeout。保持期間内に再試行してください`,1);
+  }else{
+   const r=signins(n);const d=new Date();
+   S.logs[n]={st:'ok',...r,at:`${fmt(S.today)} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+   log(`  成功: ${num(r.ev)} 件 / ${r.us.length} ユーザー`);
+  }
+  render();
+ }
+ $('fail').checked=false;S.busy=false;render();
+}
+
+$('run').onclick=()=>{
+ const list=[];for(let n=START;n<S.today;n++){const s=status(n);if(s==='fail'||s==='pending')list.push(n)}
+ if(!list.length){log('取得対象はありません（保持期間内のログはすべて取得済み）');return}
+ log(`日次バッチ開始: 対象 ${list.length} 日（前日分＋保持期間内の再試行）`);
+ fetchDays(list).then(()=>log('日次バッチ終了'));
+};
+$('next').onclick=()=>{
+ const before=new Set();for(let n=START;n<S.today;n++)if(status(n)==='fail'||status(n)==='pending')before.add(n);
+ S.today++;S.logs[S.today-1]={st:'pending'};S.sel=S.today-1;
+ log(`基準日を ${fmt(S.today)} に進めました。${fmt(S.today-1)} 分が未取得です`);
+ for(const n of before)if(status(n)==='lost')log(`  ${fmt(n)} は保持期限を過ぎ、取得不可になりました`,1);
+ render();
+};
+$('reset').onclick=()=>{S.lines=[];init();render()};
+$('months').onclick=e=>{const b=e.target.closest('[data-n]');if(!b)return;S.sel=+b.dataset.n;render()};
+$('detail').onclick=e=>{if(e.target.id==='retry'&&!S.busy){log(`手動再取得: ${fmt(S.sel)}`);fetchDays([S.sel])}};
+$('chips').onclick=e=>{const b=e.target.closest('[data-f]');if(b){S.filter=b.dataset.f;render()}};
+$('q').oninput=e=>{S.q=e.target.value;render()};
+$('th').onchange=e=>{S.th=+e.target.value;render()};
+
+function csv(list){
+ const c=v=>/[",\n]/.test(v)?`"${String(v).replace(/"/g,'""')}"`:v;
+ const hd=['表示名','UPN','部署','最終利用日','未利用日数','要確認','基準日','しきい値（日）'];
+ return [hd,...list.map(u=>[u.name,u.upn,u.dept,u.never?'記録なし':fmt(u.last),u.never?`${u.days}以上`:u.days,u.doubt?'欠損日あり':'',fmt(S.today),S.th])].map(r=>r.map(c).join(',')).join('\r\n');
+}
+const fname=()=>`inactive_users_${fmt(S.today).replace(/\//g,'')}_${S.th}days.csv`;
+const msg=t=>{$('msg').textContent=t};
+let dl=null;
+if(window.claude?.use)window.claude.use('downloads').then(x=>{dl=x}).catch(()=>{});
+$('dl').onclick=async()=>{
+ const data='﻿'+$('csv').value;
+ if(dl){
+  try{await dl.save({filename:fname(),data});msg(`${fname()} を保存しました`)}
+  catch(e){msg(e&&e.code==='declined'?'保存をキャンセルしました':'この表示ではダウンロードできません。「CSV をコピー」をお使いください')}
+ }else if(!window.claude){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv'}));a.download=fname();
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);msg(`${fname()} をダウンロードしました`);
+ }else msg('この表示ではダウンロードできません。「CSV をコピー」をお使いください');
+};
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('csv').value);msg('CSV をクリップボードにコピーしました')}
+ catch{$('csv').select();msg('テキストを選択しました。Ctrl+C でコピーしてください')}
+};
+
+init();render();
+}
+</script>
+</body>
+</html>
